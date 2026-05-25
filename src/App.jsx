@@ -1,3 +1,18 @@
+import { initializeApp } from "firebase/app";
+import { getDatabase, ref, onValue, set, push } from "firebase/database";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyAe0njZsusDe-1zXFlXhQKAY0IqDd-jsF0",
+  authDomain: "arcana-tarot-4bbc4.firebaseapp.com",
+  databaseURL: "https://arcana-tarot-4bbc4-default-rtdb.europe-west1.firebasedatabase.app",
+  projectId: "arcana-tarot-4bbc4",
+  storageBucket: "arcana-tarot-4bbc4.firebasestorage.app",
+  messagingSenderId: "965789498122",
+  appId: "1:965789498122:web:29e3b74db5843e12d318f3"
+};
+const firebaseApp = initializeApp(firebaseConfig);
+const db = getDatabase(firebaseApp);
+
 import { useState, useEffect, useRef } from "react";
 
 // ── CREDENCIALES (en producción estarían en Firebase Auth) ────────────────────
@@ -575,25 +590,55 @@ function PanelClientes({convs}){
 export default function AppPanel(){
   const[sesion,setSesion]=useState(null);
   const[convs,setConvs]=useState(CONVERSACIONES_INIT);
+
+  // Escuchar conversaciones reales de Firebase en tiempo real
+  useEffect(()=>{
+    const r=ref(db,"conversaciones");
+    const unsub=onValue(r,snap=>{
+      if(!snap.exists())return;
+      const data=snap.val();
+      const nuevas=Object.entries(data).map(([id,conv])=>{
+        const mensajesObj=conv.mensajes||{};
+        const mensajes=Object.values(mensajesObj).sort((a,b)=>a.ts-b.ts);
+        return{
+          id,
+          tarotistaid:conv.tarotistaid||1,
+          cliente:conv.cliente||{nombre:"Cliente",pais:"",email:"",creditos:conv.creditos||20},
+          mensajes:mensajes.length>0?mensajes:CONVERSACIONES_INIT[0].mensajes,
+          ultimoMsg:mensajes[mensajes.length-1]||CONVERSACIONES_INIT[0].ultimoMsg,
+          sinLeer:mensajes.filter(m=>m.de==="u"&&!m.leido).length,
+          activa:true,
+        };
+      });
+      if(nuevas.length>0) setConvs([...CONVERSACIONES_INIT,...nuevas]);
+    });
+    return()=>unsub();
+  },[]);
   const[convActiva,setConvActiva]=useState(null);
   const[online,setOnline]=useState(true);
+
+  // Sincronizar estado online con Firebase cuando cambia
+  const toggleOnline=(nuevoEstado)=>{
+    setOnline(nuevoEstado);
+    if(sesion){
+      set(ref(db,`estados/${sesion.id}`), nuevoEstado);
+    }
+  };
   const[seccion,setSeccion]=useState("conversaciones");
 
   const handleEnviar=(convId, texto)=>{
+    const hora=new Date().toLocaleTimeString("es-ES",{hour:"2-digit",minute:"2-digit"});
+    const fecha=new Date().toLocaleDateString("es-ES",{day:"numeric",month:"short"});
+    const nuevoMsg={id:Date.now(),de:"tarotista",txt:texto,hora,fecha,porIA:false,ts:Date.now()};
+    // Guardar en Firebase si es una conv real (id de Firebase, no número)
+    if(typeof convId==="string"&&convId.length>5){
+      push(ref(db,`conversaciones/${convId}/mensajes`),{...nuevoMsg});
+    }
     setConvs(prev=>prev.map(c=>{
       if(c.id!==convId)return c;
-      const nuevoMsg={
-        id:c.mensajes.length+1,
-        de:"tarotista",
-        txt:texto,
-        hora:new Date().toLocaleTimeString("es-ES",{hour:"2-digit",minute:"2-digit"}),
-        fecha:new Date().toLocaleDateString("es-ES",{day:"numeric",month:"short"}),
-        porIA:false,
-      };
       return{...c,mensajes:[...c.mensajes,nuevoMsg],sinLeer:0};
     }));
-    // Actualizar conv activa
-    setConvActiva(prev=>prev?.id===convId?{...prev,mensajes:[...prev.mensajes,{id:prev.mensajes.length+1,de:"tarotista",txt:texto,hora:new Date().toLocaleTimeString("es-ES",{hour:"2-digit",minute:"2-digit"}),fecha:new Date().toLocaleDateString("es-ES",{day:"numeric",month:"short"}),porIA:false}]}:prev);
+    setConvActiva(prev=>prev?.id===convId?{...prev,mensajes:[...prev.mensajes,nuevoMsg],sinLeer:0}:prev);
   };
 
   if(!sesion) return(<><style>{CSS}</style><PantallaLogin onLogin={(cred,email)=>setSesion({...cred,email})}/></>);
@@ -601,7 +646,7 @@ export default function AppPanel(){
   return(
     <><style>{CSS}</style>
     <div style={{display:"flex",height:"100vh",overflow:"hidden",background:D.bg}}>
-      <Sidebar sesion={sesion} convs={convs} convActiva={convActiva} setConvActiva={setConvActiva} online={online} setOnline={setOnline} seccion={seccion} setSeccion={setSeccion}/>
+      <Sidebar sesion={sesion} convs={convs} convActiva={convActiva} setConvActiva={setConvActiva} online={online} setOnline={toggleOnline} seccion={seccion} setSeccion={setSeccion}/>
 
       {/* Contenido principal */}
       <div style={{flex:1,display:"flex",overflow:"hidden"}}>
