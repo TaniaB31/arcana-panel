@@ -26,28 +26,13 @@ const CREDS = {
 // ── DATOS SIMULADOS ───────────────────────────────────────────────────────────
 
 // ── HORARIOS (mismo sistema que la web del cliente) ───────────────────────────
-const HORARIOS = {
-  1: { humano:[9,17],  ia:[[17,24],[0,5]] }, // Selene: humana 9-17, IA 17-24 y 0-5
-  2: { humano:[10,18], ia:[[18,24],[0,5]] }, // Morgana: humana 10-18, IA 18-24 y 0-5
-  3: { humano:[11,19], ia:[[19,24],[0,5]] }, // Isadora: humana 11-19, IA 19-24 y 0-5
-};
-
-function enFranja(h, franja){
-  // franja puede ser [inicio,fin] o [[inicio,fin],[inicio,fin]]
-  if(!franja) return false;
-  if(Array.isArray(franja[0])){
-    return franja.some(f=>h>=f[0]&&h<f[1]);
-  }
-  return h>=franja[0]&&h<franja[1];
-}
-
-function getEstadoActual(id){
-  const h = new Date().getHours();
-  const ho = HORARIOS[id];
-  if(!ho) return "offline";
-  if(enFranja(h, ho.humano)) return "humana";
-  if(enFranja(h, ho.ia))     return "ia";
-  return "offline";
+// Sistema simple: toggle manual decide quién responde
+// true = tarotista humana disponible, false = IA responde
+// El estado se guarda en Firebase bajo "estados/{tarotistaid}"
+function getEstadoActual(id, estadosFirebase){
+  const online = estadosFirebase?.[id];
+  if(online===true) return "humana";
+  return "ia"; // Por defecto siempre IA — nunca offline para el cliente
 }
 
 const TAROTISTAS_INFO = {
@@ -246,31 +231,42 @@ function Sidebar({sesion,convs,convActiva,setConvActiva,online,setOnline,seccion
           </div>
         </div>
 
-        {/* Estado horario + toggle manual — solo tarotistas */}
-        {sesion.rol==="tarotista"&&(()=>{
-          const estado=getEstadoActual(sesion.id);
-          const colorEstado=estado==="humana"?"#34d399":estado==="ia"?"#fbbf24":"rgba(255,255,255,0.3)";
-          const labelEstado=estado==="humana"?"Tu turno · Responde tú":estado==="ia"?"Turno IA · Responde automático":"Fuera de horario";
-          return(<>
-            <div style={{marginTop:"10px",padding:"9px 12px",background:"rgba(255,255,255,0.03)",border:`1px solid rgba(255,255,255,0.07)`,borderRadius:"10px"}}>
-              <div style={{display:"flex",alignItems:"center",gap:"7px",marginBottom:"4px"}}>
-                <div style={{width:"7px",height:"7px",borderRadius:"50%",background:colorEstado,flexShrink:0}}/>
-                <span style={{fontSize:"12px",color:colorEstado,fontWeight:"600"}}>{labelEstado}</span>
+        {/* Toggle disponibilidad — solo tarotistas */}
+        {sesion.rol==="tarotista"&&(
+          <div style={{marginTop:"12px"}}>
+            <div onClick={()=>toggleOnline(!online)}
+              style={{display:"flex",alignItems:"center",justifyContent:"space-between",padding:"12px 14px",
+                background:online?"rgba(52,211,153,0.1)":"rgba(251,191,36,0.08)",
+                border:`1px solid ${online?"rgba(52,211,153,0.3)":"rgba(251,191,36,0.2)"}`,
+                borderRadius:"12px",cursor:"pointer",transition:"all 0.3s"}}>
+              <div style={{display:"flex",alignItems:"center",gap:"8px"}}>
+                <div style={{width:"8px",height:"8px",borderRadius:"50%",
+                  background:online?"#34d399":"#fbbf24",
+                  animation:online?"pulse 2s infinite":"none"}}/>
+                <div>
+                  <div style={{fontSize:"13px",fontWeight:"600",
+                    color:online?"#34d399":"#fbbf24"}}>
+                    {online?"Tú estás respondiendo":"IA respondiendo"}
+                  </div>
+                  <div style={{fontSize:"10px",color:"rgba(255,255,255,0.35)",marginTop:"1px"}}>
+                    {online?"Pulsa para que responda la IA":"Pulsa para responder tú"}
+                  </div>
+                </div>
               </div>
-              <p style={{fontSize:"10px",color:"rgba(255,255,255,0.3)",marginLeft:"14px"}}>
-                {estado==="humana"?`Horario humano: ${HORARIOS[sesion.id]?.humano[0]}:00–${HORARIOS[sesion.id]?.humano[1]}:00`:
-                 estado==="ia"?`Horario IA: ${HORARIOS[sesion.id]?.ia[0]}:00–${HORARIOS[sesion.id]?.ia[1]}:00`:
-                 "Sin cobertura ahora mismo"}
-              </p>
-            </div>
-            <div style={{marginTop:"8px",display:"flex",alignItems:"center",justifyContent:"space-between",padding:"9px 12px",background:online?"rgba(52,211,153,0.08)":"rgba(255,255,255,0.03)",border:`1px solid ${online?"rgba(52,211,153,0.2)":"rgba(255,255,255,0.07)"}`,borderRadius:"10px",cursor:"pointer"}} onClick={()=>setOnline(!online)}>
-              <span style={{fontSize:"12px",color:online?"#34d399":"rgba(255,255,255,0.4)"}}>Override manual: {online?"Conectada":"Desconectada"}</span>
-              <div style={{width:"32px",height:"18px",borderRadius:"9px",background:online?"#34d399":"rgba(255,255,255,0.15)",position:"relative"}}>
-                <div style={{position:"absolute",top:"2px",left:online?"16px":"2px",width:"14px",height:"14px",borderRadius:"50%",background:"#fff",transition:"left 0.2s"}}/>
+              <div style={{width:"38px",height:"22px",borderRadius:"11px",
+                background:online?"#34d399":"rgba(251,191,36,0.4)",
+                position:"relative",transition:"background 0.3s",flexShrink:0}}>
+                <div style={{position:"absolute",top:"3px",
+                  left:online?"19px":"3px",width:"16px",height:"16px",
+                  borderRadius:"50%",background:"#fff",
+                  transition:"left 0.3s",boxShadow:"0 1px 4px rgba(0,0,0,0.3)"}}/>
               </div>
             </div>
-          </>);
-        })()}
+            <p style={{fontSize:"10px",color:"rgba(255,255,255,0.25)",marginTop:"6px",textAlign:"center",padding:"0 4px"}}>
+              Al cerrar sesión la IA toma el relevo automáticamente
+            </p>
+          </div>
+        )}
       </div>
 
       {/* Nav */}
@@ -371,11 +367,13 @@ function ChatInterno({conv,sesion,online,onEnviar}){
             </div>
           ))}
         </div>
-        {sesion.rol==="tarotista"&&!online&&(
-          <div style={{padding:"6px 12px",background:"rgba(251,191,36,0.08)",border:"1px solid rgba(251,191,36,0.2)",borderRadius:"8px",fontSize:"11px",color:"#fbbf24"}}>
-            ⚡ IA activa
-          </div>
-        )}
+        <div style={{padding:"6px 12px",
+          background:online?"rgba(52,211,153,0.08)":"rgba(251,191,36,0.08)",
+          border:`1px solid ${online?"rgba(52,211,153,0.2)":"rgba(251,191,36,0.2)"}`,
+          borderRadius:"8px",fontSize:"11px",
+          color:online?"#34d399":"#fbbf24"}}>
+          {sesion.rol==="admin"?"👁 Solo lectura":online?"✍️ Respondiendo tú":"⚡ IA respondiendo"}
+        </div>
       </div>
 
       {/* Mensajes */}
@@ -406,18 +404,19 @@ function ChatInterno({conv,sesion,online,onEnviar}){
       <div style={{padding:"14px 20px",borderTop:`1px solid ${D.border}`,background:D.panel,flexShrink:0}}>
         {soloLectura?(
           <p style={{textAlign:"center",fontSize:"13px",color:D.muted,padding:"8px"}}>Vista de administración — solo lectura</p>
+        ):!online?(
+          <div style={{textAlign:"center",padding:"12px 0"}}>
+            <p style={{fontSize:"13px",color:"#fbbf24",marginBottom:"4px"}}>⚡ La IA está respondiendo a este cliente</p>
+            <p style={{fontSize:"11px",color:D.muted}}>Activa tu disponibilidad en el menú para responder tú</p>
+          </div>
         ):(
-          <>
-            <div style={{display:"flex",gap:"10px"}}>
-              <textarea value={inp} onChange={e=>setInp(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();enviar();}}}
-                placeholder={online?"Escribe tu respuesta... (Enter para enviar)":"La IA está respondiendo mientras descansas. Activa tu disponibilidad para responder tú."}
-                disabled={!online} rows={2}
-                style={{flex:1,padding:"12px 15px",background:online?"rgba(255,255,255,0.05)":"rgba(255,255,255,0.02)",border:`1px solid ${online?D.border:"rgba(255,255,255,0.04)"}`,borderRadius:"10px",color:online?"#fff":D.muted,fontSize:"14px",outline:"none",resize:"none",lineHeight:1.5,fontFamily:"Inter,sans-serif",cursor:online?"auto":"not-allowed"}}/>
-              <button onClick={enviar} disabled={!inp.trim()||!online}
-                style={{padding:"12px 18px",background:inp.trim()&&online?`linear-gradient(135deg,${ti.color}cc,${ti.color}88)`:"rgba(255,255,255,0.05)",border:"none",borderRadius:"10px",color:"#fff",fontSize:"18px",cursor:inp.trim()&&online?"pointer":"not-allowed",flexShrink:0,alignSelf:"flex-end",transition:"all 0.2s"}}>→</button>
-            </div>
-            {!online&&<p style={{fontSize:"11px",color:"rgba(251,191,36,0.6)",marginTop:"6px",textAlign:"center"}}>⚡ Activa tu disponibilidad en el menú lateral para responder manualmente</p>}
-          </>
+          <div style={{display:"flex",gap:"10px"}}>
+            <textarea value={inp} onChange={e=>setInp(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();enviar();}}}
+              placeholder="Escribe tu respuesta... (Enter para enviar)" rows={2}
+              style={{flex:1,padding:"12px 15px",background:"rgba(255,255,255,0.05)",border:`1px solid ${D.border}`,borderRadius:"10px",color:"#fff",fontSize:"14px",outline:"none",resize:"none",lineHeight:1.5,fontFamily:"Inter,sans-serif"}}/>
+            <button onClick={enviar} disabled={!inp.trim()}
+              style={{padding:"12px 18px",background:inp.trim()?`linear-gradient(135deg,${ti.color}cc,${ti.color}88)`:"rgba(255,255,255,0.05)",border:"none",borderRadius:"10px",color:"#fff",fontSize:"18px",cursor:inp.trim()?"pointer":"not-allowed",flexShrink:0,alignSelf:"flex-end"}}>→</button>
+          </div>
         )}
       </div>
     </div>
@@ -640,8 +639,15 @@ export default function AppPanel(){
         .filter(([,conv])=>conv.cliente&&conv.cliente.email) // solo convs reales
         .map(([id,conv])=>{
           const mensajesObj=conv.mensajes||{};
-          const mensajes=Object.values(mensajesObj).sort((a,b)=>(a.ts||0)-(b.ts||0));
-          const ultimoMsg=mensajes[mensajes.length-1]||{de:"u",txt:"Sin mensajes",hora:"--"};
+          const mensajes=Object.values(mensajesObj)
+            .sort((a,b)=>(a.ts||0)-(b.ts||0))
+            .map(m=>({...m,
+              hora:m.hora||m.h||"--",
+              h:m.h||m.hora||"--",
+              txt:m.txt||m.texto||"",
+              de:m.de||"u",
+            }));
+          const ultimoMsg=mensajes[mensajes.length-1]||{de:"u",txt:"Sin mensajes",hora:"--",h:"--"};
           return{
             id,
             tarotistaid:conv.tarotistaid||1,
@@ -663,16 +669,28 @@ export default function AppPanel(){
     return()=>unsub();
   },[]);
   const[convActiva,setConvActiva]=useState(null);
-  const[online,setOnline]=useState(true);
-
-  // Sincronizar estado online con Firebase cuando cambia
-  const toggleOnline=(nuevoEstado)=>{
-    setOnline(nuevoEstado);
-    if(sesion){
-      set(ref(db,`estados/${sesion.id}`), nuevoEstado);
-    }
-  };
+  const[online,setOnline]=useState(false); // Por defecto IA activa
   const[seccion,setSeccion]=useState("conversaciones");
+
+  // Al iniciar sesión → leer estado de Firebase y escuchar cambios
+  useEffect(()=>{
+    if(!sesion||sesion.rol!=="tarotista") return;
+    const r=ref(db,`estados/${sesion.id}`);
+    const unsub=onValue(r,snap=>{
+      setOnline(snap.exists()?snap.val()===true:false);
+    });
+    // Desconectar al cerrar pestaña
+    const off=()=>set(ref(db,`estados/${sesion.id}`),false).catch(()=>{});
+    window.addEventListener("beforeunload",off);
+    return()=>{unsub();window.removeEventListener("beforeunload",off);off();};
+  },[sesion]);
+
+  // Toggle manual
+  const toggleOnline=(v)=>{
+    setOnline(v);
+    if(sesion) set(ref(db,`estados/${sesion.id}`),v).catch(()=>{});
+  };
+
 
   const handleEnviar=(convId, texto)=>{
     const hora=new Date().toLocaleTimeString("es-ES",{hour:"2-digit",minute:"2-digit"});
