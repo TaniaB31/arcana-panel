@@ -24,6 +24,22 @@ const CREDS = {
 };
 
 // ── DATOS SIMULADOS ───────────────────────────────────────────────────────────
+
+// ── HORARIOS (mismo sistema que la web del cliente) ───────────────────────────
+const HORARIOS = {
+  1: { humano:[9,17],  ia:[17,23] },
+  2: { humano:[10,18], ia:[18,23] },
+  3: { humano:[11,19], ia:[19,22] },
+};
+function getEstadoActual(id){
+  const h = new Date().getHours();
+  const ho = HORARIOS[id];
+  if(!ho) return "offline";
+  if(h >= ho.humano[0] && h < ho.humano[1]) return "humana";
+  if(h >= ho.ia[0]     && h < ho.ia[1])     return "ia";
+  return "offline";
+}
+
 const TAROTISTAS_INFO = {
   1:{ nombre:"Selene",  color:"#c084fc", icono:"♥", esp:"Amor & Relaciones" },
   2:{ nombre:"Morgana", color:"#34d399", icono:"✦", esp:"Trabajo & Dinero" },
@@ -220,18 +236,31 @@ function Sidebar({sesion,convs,convActiva,setConvActiva,online,setOnline,seccion
           </div>
         </div>
 
-        {/* Toggle disponibilidad — solo tarotistas */}
-        {sesion.rol==="tarotista"&&(
-          <div style={{marginTop:"12px",display:"flex",alignItems:"center",justifyContent:"space-between",padding:"10px 12px",background:online?"rgba(52,211,153,0.08)":"rgba(255,255,255,0.03)",border:`1px solid ${online?"rgba(52,211,153,0.25)":"rgba(255,255,255,0.08)"}`,borderRadius:"10px",cursor:"pointer",transition:"all 0.3s"}} onClick={()=>setOnline(!online)}>
-            <div style={{display:"flex",alignItems:"center",gap:"8px"}}>
-              <StatusDot online={online}/>
-              <span style={{fontSize:"13px",color:online?"#34d399":"rgba(255,255,255,0.45)",fontWeight:"500"}}>{online?"Disponible":"Descansando"}</span>
+        {/* Estado horario + toggle manual — solo tarotistas */}
+        {sesion.rol==="tarotista"&&(()=>{
+          const estado=getEstadoActual(sesion.id);
+          const colorEstado=estado==="humana"?"#34d399":estado==="ia"?"#fbbf24":"rgba(255,255,255,0.3)";
+          const labelEstado=estado==="humana"?"Tu turno · Responde tú":estado==="ia"?"Turno IA · Responde automático":"Fuera de horario";
+          return(<>
+            <div style={{marginTop:"10px",padding:"9px 12px",background:"rgba(255,255,255,0.03)",border:`1px solid rgba(255,255,255,0.07)`,borderRadius:"10px"}}>
+              <div style={{display:"flex",alignItems:"center",gap:"7px",marginBottom:"4px"}}>
+                <div style={{width:"7px",height:"7px",borderRadius:"50%",background:colorEstado,flexShrink:0}}/>
+                <span style={{fontSize:"12px",color:colorEstado,fontWeight:"600"}}>{labelEstado}</span>
+              </div>
+              <p style={{fontSize:"10px",color:"rgba(255,255,255,0.3)",marginLeft:"14px"}}>
+                {estado==="humana"?`Horario humano: ${HORARIOS[sesion.id]?.humano[0]}:00–${HORARIOS[sesion.id]?.humano[1]}:00`:
+                 estado==="ia"?`Horario IA: ${HORARIOS[sesion.id]?.ia[0]}:00–${HORARIOS[sesion.id]?.ia[1]}:00`:
+                 "Sin cobertura ahora mismo"}
+              </p>
             </div>
-            <div style={{width:"36px",height:"20px",borderRadius:"10px",background:online?"#34d399":"rgba(255,255,255,0.15)",position:"relative",transition:"background 0.3s"}}>
-              <div style={{position:"absolute",top:"2px",left:online?"18px":"2px",width:"16px",height:"16px",borderRadius:"50%",background:"#fff",transition:"left 0.3s",boxShadow:"0 1px 4px rgba(0,0,0,0.3)"}}/>
+            <div style={{marginTop:"8px",display:"flex",alignItems:"center",justifyContent:"space-between",padding:"9px 12px",background:online?"rgba(52,211,153,0.08)":"rgba(255,255,255,0.03)",border:`1px solid ${online?"rgba(52,211,153,0.2)":"rgba(255,255,255,0.07)"}`,borderRadius:"10px",cursor:"pointer"}} onClick={()=>setOnline(!online)}>
+              <span style={{fontSize:"12px",color:online?"#34d399":"rgba(255,255,255,0.4)"}}>Override manual: {online?"Conectada":"Desconectada"}</span>
+              <div style={{width:"32px",height:"18px",borderRadius:"9px",background:online?"#34d399":"rgba(255,255,255,0.15)",position:"relative"}}>
+                <div style={{position:"absolute",top:"2px",left:online?"16px":"2px",width:"14px",height:"14px",borderRadius:"50%",background:"#fff",transition:"left 0.2s"}}/>
+              </div>
             </div>
-          </div>
-        )}
+          </>);
+        })()}
       </div>
 
       {/* Nav */}
@@ -595,22 +624,31 @@ export default function AppPanel(){
   useEffect(()=>{
     const r=ref(db,"conversaciones");
     const unsub=onValue(r,snap=>{
-      if(!snap.exists())return;
+      if(!snap.exists()) return;
       const data=snap.val();
-      const nuevas=Object.entries(data).map(([id,conv])=>{
-        const mensajesObj=conv.mensajes||{};
-        const mensajes=Object.values(mensajesObj).sort((a,b)=>a.ts-b.ts);
-        return{
-          id,
-          tarotistaid:conv.tarotistaid||1,
-          cliente:conv.cliente||{nombre:"Cliente",pais:"",email:"",creditos:conv.creditos||20},
-          mensajes:mensajes.length>0?mensajes:CONVERSACIONES_INIT[0].mensajes,
-          ultimoMsg:mensajes[mensajes.length-1]||CONVERSACIONES_INIT[0].ultimoMsg,
-          sinLeer:mensajes.filter(m=>m.de==="u"&&!m.leido).length,
-          activa:true,
-        };
-      });
-      if(nuevas.length>0) setConvs([...CONVERSACIONES_INIT,...nuevas]);
+      const reales=Object.entries(data)
+        .filter(([,conv])=>conv.cliente&&conv.cliente.email) // solo convs reales
+        .map(([id,conv])=>{
+          const mensajesObj=conv.mensajes||{};
+          const mensajes=Object.values(mensajesObj).sort((a,b)=>(a.ts||0)-(b.ts||0));
+          const ultimoMsg=mensajes[mensajes.length-1]||{de:"u",txt:"Sin mensajes",hora:"--"};
+          return{
+            id,
+            tarotistaid:conv.tarotistaid||1,
+            cliente:{
+              nombre:conv.cliente.nombre||"Cliente",
+              pais:conv.cliente.pais||"",
+              email:conv.cliente.email||"",
+              creditos:conv.creditos||20,
+            },
+            mensajes,
+            ultimoMsg,
+            sinLeer:mensajes.filter(m=>m.de==="u").length,
+            activa:true,
+          };
+        });
+      // Mostrar convs reales + simuladas de demo
+      setConvs([...CONVERSACIONES_INIT, ...reales]);
     });
     return()=>unsub();
   },[]);
@@ -629,11 +667,9 @@ export default function AppPanel(){
   const handleEnviar=(convId, texto)=>{
     const hora=new Date().toLocaleTimeString("es-ES",{hour:"2-digit",minute:"2-digit"});
     const fecha=new Date().toLocaleDateString("es-ES",{day:"numeric",month:"short"});
-    const nuevoMsg={id:Date.now(),de:"tarotista",txt:texto,hora,fecha,porIA:false,ts:Date.now()};
-    // Guardar en Firebase si es una conv real (id de Firebase, no número)
-    if(typeof convId==="string"&&convId.length>5){
-      push(ref(db,`conversaciones/${convId}/mensajes`),{...nuevoMsg});
-    }
+    const nuevoMsg={de:"tarotista",txt:texto,h:hora,hora,fecha,porIA:false,ts:Date.now()};
+    // Guardar en Firebase — tanto IDs de Firebase como claves email-tarotista
+    push(ref(db,`conversaciones/${convId}/mensajes`),{...nuevoMsg}).catch(()=>{});
     setConvs(prev=>prev.map(c=>{
       if(c.id!==convId)return c;
       return{...c,mensajes:[...c.mensajes,nuevoMsg],sinLeer:0};
