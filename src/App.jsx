@@ -380,6 +380,8 @@ function ChatInterno({conv,sesion,online,onEnviar}){
       <div style={{flex:1,overflowY:"auto",padding:"20px",display:"flex",flexDirection:"column",gap:"12px"}}>
         {conv.mensajes.map((msg,i)=>{
           const esTarotista = msg.de==="tarotista";
+          const textoMsg = msg.txt||msg.texto||"";
+          const horaMsg = msg.hora||msg.h||"--";
           return(
             <div key={i} style={{display:"flex",justifyContent:esTarotista?"flex-end":"flex-start",animation:"fadeIn 0.3s ease"}}>
               {!esTarotista&&<Avatar nombre={conv.cliente.nombre} color={ti.color} size={28} style={{marginRight:"8px",alignSelf:"flex-end"}}/>}
