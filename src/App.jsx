@@ -27,16 +27,26 @@ const CREDS = {
 
 // ── HORARIOS (mismo sistema que la web del cliente) ───────────────────────────
 const HORARIOS = {
-  1: { humano:[9,17],  ia:[17,23] },
-  2: { humano:[10,18], ia:[18,23] },
-  3: { humano:[11,19], ia:[19,22] },
+  1: { humano:[9,17],  ia:[[17,24],[0,5]] }, // Selene: humana 9-17, IA 17-24 y 0-5
+  2: { humano:[10,18], ia:[[18,24],[0,5]] }, // Morgana: humana 10-18, IA 18-24 y 0-5
+  3: { humano:[11,19], ia:[[19,24],[0,5]] }, // Isadora: humana 11-19, IA 19-24 y 0-5
 };
+
+function enFranja(h, franja){
+  // franja puede ser [inicio,fin] o [[inicio,fin],[inicio,fin]]
+  if(!franja) return false;
+  if(Array.isArray(franja[0])){
+    return franja.some(f=>h>=f[0]&&h<f[1]);
+  }
+  return h>=franja[0]&&h<franja[1];
+}
+
 function getEstadoActual(id){
   const h = new Date().getHours();
   const ho = HORARIOS[id];
   if(!ho) return "offline";
-  if(h >= ho.humano[0] && h < ho.humano[1]) return "humana";
-  if(h >= ho.ia[0]     && h < ho.ia[1])     return "ia";
+  if(enFranja(h, ho.humano)) return "humana";
+  if(enFranja(h, ho.ia))     return "ia";
   return "offline";
 }
 
@@ -302,7 +312,7 @@ function Sidebar({sesion,convs,convActiva,setConvActiva,online,setOnline,seccion
 }
 
 function ConvItem({conv,activa,onClick}){
-  const last = conv.mensajes[conv.mensajes.length-1];
+  const last = conv.mensajes[conv.mensajes.length-1]||{de:"u",txt:"",hora:"--",h:"--"};
   const ti = TAROTISTAS_INFO[conv.tarotistaid];
   return(
     <div onClick={onClick} style={{padding:"10px",borderRadius:"8px",background:activa?"rgba(124,58,237,0.12)":"transparent",border:`1px solid ${activa?"rgba(124,58,237,0.3)":"transparent"}`,cursor:"pointer",marginBottom:"2px",transition:"all 0.15s"}}>
@@ -311,7 +321,7 @@ function ConvItem({conv,activa,onClick}){
         <div style={{flex:1,minWidth:0}}>
           <div style={{display:"flex",alignItems:"center",justifyContent:"space-between"}}>
             <span style={{fontSize:"13px",fontWeight:conv.sinLeer?"600":"400",color:"#fff",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{conv.cliente.nombre}</span>
-            <span style={{fontSize:"10px",color:D.muted,flexShrink:0,marginLeft:"4px"}}>{last.hora}</span>
+            <span style={{fontSize:"10px",color:D.muted,flexShrink:0,marginLeft:"4px"}}>{last.hora||last.h||"--"}</span>
           </div>
           <div style={{fontSize:"11px",color:D.soft}}>{conv.cliente.pais} · {conv.cliente.creditos} créditos</div>
         </div>
@@ -382,9 +392,9 @@ function ChatInterno({conv,sesion,online,onEnviar}){
                   </div>
                 )}
                 <div style={{padding:"11px 15px",background:esTarotista?`linear-gradient(135deg,${ti.color}cc,${ti.color}88)`:"rgba(255,255,255,0.06)",border:esTarotista?"none":`1px solid ${D.border}`,borderRadius:esTarotista?"16px 16px 4px 16px":"4px 16px 16px 16px",color:"#fff",fontSize:"14px",lineHeight:1.65}}>
-                  {msg.txt}
+                  {textoMsg}
                 </div>
-                <div style={{fontSize:"10px",color:D.muted,marginTop:"3px",textAlign:esTarotista?"right":"left"}}>{msg.fecha} · {msg.hora}</div>
+                <div style={{fontSize:"10px",color:D.muted,marginTop:"3px",textAlign:esTarotista?"right":"left"}}>{msg.fecha||""} · {horaMsg}</div>
               </div>
             </div>
           );
